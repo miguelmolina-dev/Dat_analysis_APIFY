@@ -38,6 +38,65 @@ def test_profile_overview_success(mock_apify_client):
     assert data["profile"]["username"] == "test_user"
     assert data["extracted_post_urls"] == ["https://instagram.com/p/1", "https://instagram.com/p/2"]
 
+@patch("app.main.ApifyClient")
+def test_full_profile_analysis_success(mock_apify_client):
+    os.environ["APIFY_TOKEN"] = "test_token"
+
+    mock_actor_instance = MagicMock()
+    # We will simulate the returns sequentially for the two actor calls
+    mock_actor_instance.call.side_effect = [
+        {"defaultDatasetId": "dataset_1"},
+        {"defaultDatasetId": "dataset_2"}
+    ]
+
+    mock_dataset_instance = MagicMock()
+    # Simulate the returns sequentially for the two dataset iterates
+    mock_dataset_instance.iterate_items.side_effect = [
+        # Dataset 1: Profile overview
+        iter([{
+            "username": "test_user",
+            "fullName": "Test User",
+            "followersCount": 100,
+            "followsCount": 50,
+            "postsCount": 10,
+            "latestPosts": [
+                {"url": "https://instagram.com/p/1"},
+            ]
+        }]),
+        # Dataset 2: Posts detailed data
+        iter([{
+            "id": "post_1",
+            "url": "https://instagram.com/p/1",
+            "type": "Video",
+            "timestamp": "2026-04-02T04:05:31.000Z",
+            "caption": "Test caption",
+            "likesCount": 16,
+            "commentsCount": 1,
+            "videoViewCount": 124,
+            "videoPlayCount": 269,
+            "firstComment": "First comment text",
+            "latestComments": [
+                {"text": "First comment text"}
+            ]
+        }])
+    ]
+
+    mock_client_instance = mock_apify_client.return_value
+    mock_client_instance.actor.return_value = mock_actor_instance
+    mock_client_instance.dataset.return_value = mock_dataset_instance
+
+    response = client.post("/full-profile-analysis", json={"username": "test_user"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+    assert data["profile"]["username"] == "test_user"
+    assert len(data["posts_metadata"]) == 1
+
+    post_meta = data["posts_metadata"][0]
+    assert post_meta["id"] == "post_1"
+    assert "First comment text" in post_meta["extracted_comments"]
+
 def test_start_scrape_no_token():
     # Make sure APIFY_TOKEN is not set
     if "APIFY_TOKEN" in os.environ:
