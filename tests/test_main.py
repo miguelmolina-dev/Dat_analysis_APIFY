@@ -6,6 +6,38 @@ from unittest.mock import patch, MagicMock
 
 client = TestClient(app)
 
+@patch("app.main.ApifyClient")
+def test_profile_overview_success(mock_apify_client):
+    os.environ["APIFY_TOKEN"] = "test_token"
+
+    mock_actor = MagicMock()
+    mock_actor.call.return_value = {"defaultDatasetId": "dataset_123"}
+
+    mock_dataset = MagicMock()
+    mock_dataset.iterate_items.return_value = iter([{
+        "username": "test_user",
+        "fullName": "Test User",
+        "followersCount": 100,
+        "followsCount": 50,
+        "postsCount": 10,
+        "latestPosts": [
+            {"url": "https://instagram.com/p/1"},
+            {"url": "https://instagram.com/p/2"}
+        ]
+    }])
+
+    mock_client_instance = mock_apify_client.return_value
+    mock_client_instance.actor.return_value = mock_actor
+    mock_client_instance.dataset.return_value = mock_dataset
+
+    response = client.post("/profile-overview", json={"username": "test_user"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+    assert data["profile"]["username"] == "test_user"
+    assert data["extracted_post_urls"] == ["https://instagram.com/p/1", "https://instagram.com/p/2"]
+
 def test_start_scrape_no_token():
     # Make sure APIFY_TOKEN is not set
     if "APIFY_TOKEN" in os.environ:

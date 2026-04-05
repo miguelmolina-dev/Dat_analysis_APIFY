@@ -8,6 +8,52 @@ app = FastAPI(title="Social Network Scraper API", description="API to trigger so
 class ScrapeRequest(BaseModel):
     profile_url: HttpUrl
 
+class ProfileOverviewRequest(BaseModel):
+    username: str
+
+@app.post("/profile-overview")
+def get_profile_overview(request_data: ProfileOverviewRequest):
+    apify_token = os.getenv("APIFY_TOKEN")
+    if not apify_token:
+        raise HTTPException(status_code=500, detail="APIFY_TOKEN is not set")
+
+    client = ApifyClient(apify_token)
+
+    # Prepare the Actor input
+    run_input = { "usernames": [request_data.username] }
+
+    # Run the Actor and wait for it to finish
+    try:
+        run = client.actor("bGApZ3CtTxA9fv2rl").call(run_input=run_input)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Apify actor call failed: {str(e)}")
+
+    # Fetch results from the dataset
+    results = list(client.dataset(run["defaultDatasetId"]).iterate_items())
+
+    if not results:
+        raise HTTPException(status_code=404, detail="No data found for the given username")
+
+    # The result usually contains one item per profile
+    profile_data = results[0]
+
+    # Extract temporary post URLs
+    latest_posts = profile_data.get("latestPosts", [])
+    post_urls = [post.get("url") for post in latest_posts if "url" in post]
+
+    return {
+        "status": "success",
+        "profile": {
+            "username": profile_data.get("username"),
+            "fullName": profile_data.get("fullName"),
+            "followersCount": profile_data.get("followersCount"),
+            "followsCount": profile_data.get("followsCount"),
+            "postsCount": profile_data.get("postsCount")
+        },
+        "extracted_post_urls": post_urls,
+        "raw_data": profile_data
+    }
+
 @app.post("/start-scrape")
 async def trigger_scraping(request_data: ScrapeRequest):
     # 1. Logic: Start the Apify Actor
