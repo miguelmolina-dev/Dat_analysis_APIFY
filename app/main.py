@@ -203,13 +203,30 @@ def get_tiktok_profile_analysis(request_data: FullAnalysisRequest):
     processed_posts = []
     # Grab basic profile info from the first post
     first_post = posts_raw_data[0]
+
+    # Extract nested authorMeta if it exists
+    author_meta = first_post.get("authorMeta")
+    if isinstance(author_meta, dict):
+        full_name = author_meta.get("name", request_data.username)
+        avatar = author_meta.get("avatar")
+        followers_count = author_meta.get("fans", 0)
+        follows_count = author_meta.get("following", 0)
+        total_likes = author_meta.get("heart", 0)
+    else:
+        # Fallback to flattened keys if they exist that way
+        full_name = first_post.get("authorMeta.name", request_data.username)
+        avatar = first_post.get("authorMeta.avatar")
+        followers_count = first_post.get("authorMeta.fans", 0)
+        follows_count = first_post.get("authorMeta.following", 0)
+        total_likes = first_post.get("authorMeta.heart", 0)
+
     profile_info = {
         "username": request_data.username,
-        "fullName": first_post.get("authorMeta.name", request_data.username),
-        "avatar": first_post.get("authorMeta.avatar"),
-        "followersCount": first_post.get("authorMeta.fans", 0),
-        "followsCount": first_post.get("authorMeta.following", 0),
-        "totalLikes": first_post.get("authorMeta.heart", 0)
+        "fullName": full_name,
+        "avatar": avatar,
+        "followersCount": followers_count,
+        "followsCount": follows_count,
+        "totalLikes": total_likes
     }
 
     for post in posts_raw_data:

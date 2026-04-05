@@ -111,11 +111,13 @@ def test_tiktok_profile_analysis_success(mock_apify_client):
     mock_dataset_instance.iterate_items.side_effect = [
         # Dataset 1: TikTok profile posts
         iter([{
-            "authorMeta.avatar": "https://avatar.url",
-            "authorMeta.name": "matheria.atelier",
-            "authorMeta.fans": 1500,
-            "authorMeta.following": 20,
-            "authorMeta.heart": 10000,
+            "authorMeta": {
+                "avatar": "https://avatar.url",
+                "name": "matheria.atelier",
+                "fans": 1500,
+                "following": 20,
+                "heart": 10000
+            },
             "text": "TikTok Caption",
             "diggCount": 69,
             "playCount": 1539,
