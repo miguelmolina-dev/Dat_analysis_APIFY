@@ -206,7 +206,10 @@ def get_tiktok_profile_analysis(request_data: FullAnalysisRequest):
     profile_info = {
         "username": request_data.username,
         "fullName": first_post.get("authorMeta.name", request_data.username),
-        "avatar": first_post.get("authorMeta.avatar")
+        "avatar": first_post.get("authorMeta.avatar"),
+        "followersCount": first_post.get("authorMeta.fans", 0),
+        "followsCount": first_post.get("authorMeta.following", 0),
+        "totalLikes": first_post.get("authorMeta.heart", 0)
     }
 
     for post in posts_raw_data:

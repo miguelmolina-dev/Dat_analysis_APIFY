@@ -113,6 +113,9 @@ def test_tiktok_profile_analysis_success(mock_apify_client):
         iter([{
             "authorMeta.avatar": "https://avatar.url",
             "authorMeta.name": "matheria.atelier",
+            "authorMeta.fans": 1500,
+            "authorMeta.following": 20,
+            "authorMeta.heart": 10000,
             "text": "TikTok Caption",
             "diggCount": 69,
             "playCount": 1539,
@@ -137,6 +140,8 @@ def test_tiktok_profile_analysis_success(mock_apify_client):
     data = response.json()
     assert data["status"] == "success"
     assert data["profile"]["username"] == "matheria.atelier"
+    assert data["profile"]["followersCount"] == 1500
+    assert data["profile"]["totalLikes"] == 10000
     assert len(data["posts_metadata"]) == 1
 
     post_meta = data["posts_metadata"][0]
