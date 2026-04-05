@@ -97,6 +97,52 @@ def test_full_profile_analysis_success(mock_apify_client):
     assert post_meta["id"] == "post_1"
     assert "First comment text" in post_meta["extracted_comments"]
 
+@patch("app.main.ApifyClient")
+def test_tiktok_profile_analysis_success(mock_apify_client):
+    os.environ["APIFY_TOKEN"] = "test_token"
+
+    mock_actor_instance = MagicMock()
+    mock_actor_instance.call.side_effect = [
+        {"defaultDatasetId": "dataset_tiktok_profile"},
+        {"defaultDatasetId": "dataset_tiktok_comments"}
+    ]
+
+    mock_dataset_instance = MagicMock()
+    mock_dataset_instance.iterate_items.side_effect = [
+        # Dataset 1: TikTok profile posts
+        iter([{
+            "authorMeta.avatar": "https://avatar.url",
+            "authorMeta.name": "matheria.atelier",
+            "text": "TikTok Caption",
+            "diggCount": 69,
+            "playCount": 1539,
+            "commentCount": 4,
+            "createTimeISO": "2026-04-05T01:51:10.000Z",
+            "webVideoUrl": "https://www.tiktok.com/@matheria.atelier/video/123456"
+        }]),
+        # Dataset 2: TikTok comments
+        iter([{
+            "text": "Great video!",
+            "videoWebUrl": "https://www.tiktok.com/@matheria.atelier/video/123456"
+        }])
+    ]
+
+    mock_client_instance = mock_apify_client.return_value
+    mock_client_instance.actor.return_value = mock_actor_instance
+    mock_client_instance.dataset.return_value = mock_dataset_instance
+
+    response = client.post("/tiktok-profile-analysis", json={"username": "matheria.atelier"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+    assert data["profile"]["username"] == "matheria.atelier"
+    assert len(data["posts_metadata"]) == 1
+
+    post_meta = data["posts_metadata"][0]
+    assert post_meta["id"] == "123456"
+    assert "Great video!" in post_meta["extracted_comments"]
+
 def test_start_scrape_no_token():
     # Make sure APIFY_TOKEN is not set
     if "APIFY_TOKEN" in os.environ:

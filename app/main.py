@@ -149,6 +149,91 @@ def get_full_profile_analysis(request_data: FullAnalysisRequest):
         "posts_metadata": processed_posts
     }
 
+@app.post("/tiktok-profile-analysis")
+def get_tiktok_profile_analysis(request_data: FullAnalysisRequest):
+    apify_token = os.getenv("APIFY_TOKEN")
+    if not apify_token:
+        raise HTTPException(status_code=500, detail="APIFY_TOKEN is not set")
+
+    client = ApifyClient(apify_token)
+
+    # 1. Fetch Profile Overview & Posts
+    run_input_1 = {
+        "profiles": [request_data.username],
+        "resultsPerPage": 30,
+        "profileScrapeSections": ["videos"],
+        "profileSorting": "latest"
+    }
+    try:
+        run_1 = client.actor("GdWCkxBtKWOsKjdch").call(run_input=run_input_1)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Apify TikTok profile actor call failed: {str(e)}")
+
+    posts_raw_data = list(client.dataset(run_1["defaultDatasetId"]).iterate_items())
+    if not posts_raw_data:
+        raise HTTPException(status_code=404, detail="No TikTok data found for the given username")
+
+    post_urls = [post.get("webVideoUrl") for post in posts_raw_data if post.get("webVideoUrl")]
+
+    comments_map = {}
+    if post_urls:
+        # 2. Fetch comments for those specific video URLs
+        run_input_2 = {
+            "postURLs": post_urls,
+            "commentsPerPost": 50,
+            "maxRepliesPerComment": 0
+        }
+        try:
+            run_2 = client.actor("BDec00yAmCm1QbMEI").call(run_input=run_input_2)
+            comments_raw_data = list(client.dataset(run_2["defaultDatasetId"]).iterate_items())
+
+            # Map comments to their respective video URL
+            for comment in comments_raw_data:
+                v_url = comment.get("videoWebUrl")
+                text = comment.get("text")
+                if v_url and text:
+                    if v_url not in comments_map:
+                        comments_map[v_url] = []
+                    comments_map[v_url].append(text)
+        except Exception as e:
+            # If comment fetching fails, we can still return post data
+            print(f"Warning: Failed to fetch TikTok comments. Error: {str(e)}")
+
+    # 3. Process the metadata
+    processed_posts = []
+    # Grab basic profile info from the first post
+    first_post = posts_raw_data[0]
+    profile_info = {
+        "username": request_data.username,
+        "fullName": first_post.get("authorMeta.name", request_data.username),
+        "avatar": first_post.get("authorMeta.avatar")
+    }
+
+    for post in posts_raw_data:
+        v_url = post.get("webVideoUrl")
+        processed_post = {
+            "id": v_url.split("/")[-1] if v_url else None,
+            "url": v_url,
+            "type": "Video",
+            "timestamp": post.get("createTimeISO"),
+            "caption": post.get("text"),
+            "likesCount": post.get("diggCount", 0),
+            "commentsCount": post.get("commentCount", 0),
+            "videoViewCount": post.get("playCount", 0),
+            "videoPlayCount": post.get("playCount", 0),
+            "shareCount": post.get("shareCount", 0),
+            "collectCount": post.get("collectCount", 0),
+            "duration": post.get("videoMeta.duration", 0),
+            "extracted_comments": comments_map.get(v_url, [])
+        }
+        processed_posts.append(processed_post)
+
+    return {
+        "status": "success",
+        "profile": profile_info,
+        "posts_metadata": processed_posts
+    }
+
 @app.post("/start-scrape")
 async def trigger_scraping(request_data: ScrapeRequest):
     # 1. Logic: Start the Apify Actor
